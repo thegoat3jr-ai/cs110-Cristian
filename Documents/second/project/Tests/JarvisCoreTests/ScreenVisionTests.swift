@@ -94,6 +94,47 @@ final class ScreenVisionTests: XCTestCase {
         mock.selectVisionModel("not a valid name!!")
     }
 
+    // MARK: - Ollama error mapping
+
+    func testTextOnlyModelErrorMapsToHelpfulSetup() throws {
+        // Envelope captured from a live Ollama server when an image is sent to
+        // a text-only model: Ollama wraps llama.cpp's JSON error in a string.
+        let innerError: [String: Any] = [
+            "error": [
+                "code": 400,
+                "message": "Multimodal data provided, but model does not support multimodal requests.",
+                "type": "invalid_request_error"
+            ]
+        ]
+        let innerJSON = String(data: try JSONSerialization.data(withJSONObject: innerError), encoding: .utf8) ?? ""
+        let body = try JSONSerialization.data(withJSONObject: ["error": innerJSON])
+        let answer = VisionErrorMapper.answer(forStatusCode: 400, responseBody: body, modelName: "llama3.2")
+        XCTAssertEqual(answer, .needsSetup(.modelLacksVision("llama3.2")))
+        let message = VisionSetupState.modelLacksVision("llama3.2").setupMessage(for: "llama3.2")
+        XCTAssertTrue(message.contains("ollama pull moondream"))
+        XCTAssertTrue(message.contains("llava"))
+    }
+
+    func testNotFoundMapsToVisionModelMissing() {
+        let answer = VisionErrorMapper.answer(forStatusCode: 404, responseBody: Data(), modelName: "moondream")
+        XCTAssertEqual(answer, .needsSetup(.visionModelMissing("moondream")))
+    }
+
+    func testGenericOllamaErrorSurfacesServerMessage() throws {
+        let body = try JSONSerialization.data(withJSONObject: ["error": "model 'x' is busy"])
+        let answer = VisionErrorMapper.answer(forStatusCode: 500, responseBody: body, modelName: "moondream")
+        XCTAssertEqual(answer, .failed("model 'x' is busy"))
+    }
+
+    func testUnparseableErrorFallsBackToStatusCode() {
+        let answer = VisionErrorMapper.answer(forStatusCode: 502, responseBody: Data("oops".utf8), modelName: "moondream")
+        XCTAssertEqual(answer, .failed("Ollama answered with status 502."))
+    }
+
+    func testSuccessIsNotMapped() {
+        XCTAssertNil(VisionErrorMapper.answer(forStatusCode: 200, responseBody: Data(), modelName: "moondream"))
+    }
+
     // MARK: - Region crop geometry
 
     func testPixelCropRectScalesPointsToPixels() {

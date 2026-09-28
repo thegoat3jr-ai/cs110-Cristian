@@ -23,6 +23,8 @@ enum VisionSetupState: Equatable {
     case ollamaNotRunning
     /// Ollama is running but the requested vision model has not been pulled.
     case visionModelMissing(String)
+    /// The selected model is text-only and cannot look at screen images.
+    case modelLacksVision(String)
 
     /// User-facing instructions that get the vision feature working locally.
     func setupMessage(for modelName: String) -> String {
@@ -31,7 +33,32 @@ enum VisionSetupState: Equatable {
             return "I couldn’t reach Ollama, which runs the local vision model. Install Ollama from ollama.com (or start it with `ollama serve` in Terminal), then run `ollama pull \(modelName)` and try again. Everything stays on this Mac — no cloud service or API key is involved."
         case .visionModelMissing(let missing):
             return "Ollama is running, but the vision model `\(missing)` hasn’t been downloaded yet. In Terminal, run: `ollama pull \(missing)` — then try again. For higher-quality answers on Macs with more RAM, use llava instead: `ollama pull llava`, then switch the vision model in Jarvis. Everything stays on this Mac."
+        case .modelLacksVision(let name):
+            return "`\(name)` is a text-only model, so it can’t look at screen images. Install a vision model — `ollama pull moondream` (light) or `ollama pull llava` (higher quality on larger-RAM Macs) — then select it as the vision model in Jarvis. Everything stays on this Mac."
         }
+    }
+}
+
+/// Decodes Ollama's error envelope: {"error":"..."}.
+struct OllamaErrorResponse: Decodable {
+    let error: String
+}
+
+/// Maps non-success Ollama responses to the most helpful `VisionAnswer`,
+/// surfacing the server's own error text instead of a bare status code.
+enum VisionErrorMapper {
+    /// Returns nil for success (HTTP 200) so the caller decodes the reply.
+    static func answer(forStatusCode code: Int, responseBody: Data, modelName: String) -> VisionAnswer? {
+        guard code != 200 else { return nil }
+        if code == 404 { return .needsSetup(.visionModelMissing(modelName)) }
+        if let serverError = (try? JSONDecoder().decode(OllamaErrorResponse.self, from: responseBody))?.error {
+            let lower = serverError.lowercased()
+            if lower.contains("multimodal") || lower.contains("does not support images") {
+                return .needsSetup(.modelLacksVision(modelName))
+            }
+            return .failed(SafetyGate.bounded(serverError, limit: 400))
+        }
+        return .failed("Ollama answered with status \(code).")
     }
 }
 

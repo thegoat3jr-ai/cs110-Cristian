@@ -4839,8 +4839,9 @@ final class LocalModelClient: JarvisModelClient {
         do {
             let (data, response) = try await URLSession.shared.data(for: request)
             let code = (response as? HTTPURLResponse)?.statusCode ?? 0
-            if code == 404 { return .needsSetup(.visionModelMissing(configuredVisionModel)) }
-            guard code == 200 else { return .failed("Ollama answered with status \(code).") }
+            if let mapped = VisionErrorMapper.answer(forStatusCode: code, responseBody: data, modelName: configuredVisionModel) {
+                return mapped
+            }
             let answer = try JSONDecoder().decode(OllamaVisionResponse.self, from: data).response.trimmingCharacters(in: .whitespacesAndNewlines)
             guard !answer.isEmpty else { return .failed("The vision model returned an empty answer.") }
             return .reply(answer)

@@ -90,6 +90,28 @@ final class ScreenVisionLiveTests: XCTestCase {
         XCTAssertEqual(missing, "moondream")
     }
 
+    // MARK: - Live: text-only model rejects images helpfully
+
+    func testTextOnlyModelImageRequestOnLiveOllamaMapsToSetupMessage() async throws {
+        let names = try await liveModelNamesOrSkip()
+        guard let textOnly = names.first(where: { $0.hasPrefix("llama3.2") }) else {
+            throw XCTSkip("No known text-only model installed to probe with")
+        }
+        let client = LocalModelClient()
+        client.selectVisionModel(textOnly)
+        let answer = await client.answerWithImage(
+            question: "What is shown?",
+            imageBase64: try tinyImageBase64(),
+            memory: "",
+            activeApp: "Finder"
+        )
+        print("LIVE-TEXTONLY-ANSWER: \(answer)")
+        guard case .needsSetup(.modelLacksVision) = answer else {
+            XCTFail("Expected .needsSetup(.modelLacksVision) for a text-only model, got \(answer)")
+            return
+        }
+    }
+
     // MARK: - Live: full round trip through LocalModelClient with moondream
 
     func testMoondreamRoundTripOnSyntheticImage() async throws {
