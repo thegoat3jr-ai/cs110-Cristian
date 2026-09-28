@@ -244,6 +244,19 @@ struct ContentView: View {
             }
             .padding(.bottom, 30)
 
+#if DMG_BUILD || SWIFT_PACKAGE
+            HStack(spacing: 6) {
+                Image(systemName: "shippingbox.fill")
+                    .font(.system(size: 9, weight: .semibold))
+                Text("Version \(JarvisAppVersion.display)")
+                    .font(.system(size: 9, weight: .semibold, design: .rounded))
+                    .tracking(0.4)
+            }
+            .foregroundStyle(.secondary)
+            .padding(.bottom, 22)
+            .accessibilityLabel("Jarvis version \(JarvisAppVersion.display)")
+#endif
+
             Text("WORKSPACE")
                 .font(.system(size: 10, weight: .bold, design: .rounded))
                 .tracking(1.4)

@@ -14,6 +14,11 @@ struct WelcomeView: View {
                     Text("Your private local command center")
                         .font(.subheadline)
                         .foregroundStyle(.secondary)
+#if DMG_BUILD || SWIFT_PACKAGE
+                    Text("Version \(JarvisAppVersion.display)")
+                        .font(.caption2)
+                        .foregroundStyle(.tertiary)
+#endif
                 }
             }
 

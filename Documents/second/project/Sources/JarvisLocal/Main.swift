@@ -4701,6 +4701,17 @@ final class WebResearcher {
     }
 }
 
+#if DMG_BUILD || SWIFT_PACKAGE
+/// Version string shown in the UI so the running build is always obvious.
+enum JarvisAppVersion {
+    static var display: String {
+        let short = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "unknown"
+        let build = Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String ?? "?"
+        return "\(short) (build \(build))"
+    }
+}
+#endif
+
 protocol JarvisModelClient: AnyObject {
     func selectModel(_ name: String)
     func status() async -> String
