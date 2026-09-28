@@ -57,7 +57,7 @@ enum FeatureCatalog {
     private static var screenVisionFeatures: [JarvisFeature] {
         #if DMG_BUILD || SWIFT_PACKAGE
         return [
-            JarvisFeature(title: "Screen region vision", detail: "Drag to select a screen region and ask about it. The image goes only to a local Ollama vision model (moondream by default, llava optional), stays in memory for the current session, and Jarvis remains read-only.", command: nil)
+            JarvisFeature(title: "Screen region vision", detail: "Drag to select a screen region and ask about it — by voice or in the Command box: “ask about this region what does this error say”. The image goes only to a local Ollama vision model (moondream by default, llava optional), stays in memory for the current session, and Jarvis remains read-only.", command: "ask about this region what is shown here?")
         ]
         #else
         return []

@@ -62,6 +62,42 @@ enum VisionErrorMapper {
     }
 }
 
+/// Parses the spoken/typed command route for Screen Aware region vision,
+/// e.g. "ask about this region what does this error say".
+enum ScreenVisionCommand {
+    /// Lowercased prefixes that start the region-vision flow. Longer phrases
+    /// first so they win over shorter relatives.
+    static let prefixes = [
+        "ask about this screen region",
+        "ask about this region",
+        "ask about that region",
+        "ask about the region",
+        "ask about this area",
+        "what does this region show"
+    ]
+
+    /// Question used when the command carries none (bare "ask about this
+    /// region"), keeping the flow fully hands-free.
+    static let defaultQuestion = "Describe what is shown in this selected region of my screen, including any visible text and anything notable about it."
+
+    /// Returns the question part when `text` is a region-vision command —
+    /// empty string when the command carries no question — or nil when `text`
+    /// is some other command.
+    static func question(fromCommand text: String) -> String? {
+        let lower = text.lowercased()
+        for prefix in prefixes where lower.hasPrefix(prefix) {
+            let remainder = String(text.dropFirst(prefix.count))
+                .trimmingCharacters(in: CharacterSet(charactersIn: " \t:,-"))
+            // A remainder of only punctuation is not a question.
+            if remainder.trimmingCharacters(in: .punctuationCharacters).isEmpty {
+                return ""
+            }
+            return remainder
+        }
+        return nil
+    }
+}
+
 /// Ollama `/api/generate` request body with image support. `images` holds raw
 /// base64 JPEG/PNG data with no data: URI prefix. The strings-only request used
 /// by `LocalModelClient.answer(...)` is intentionally left untouched.

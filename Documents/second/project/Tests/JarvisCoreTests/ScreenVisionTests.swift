@@ -94,6 +94,31 @@ final class ScreenVisionTests: XCTestCase {
         mock.selectVisionModel("not a valid name!!")
     }
 
+    // MARK: - Spoken/command route parsing
+
+    func testScreenVisionCommandParsesSpokenPhrases() {
+        XCTAssertEqual(ScreenVisionCommand.question(fromCommand: "ask about this region what does this error say"), "what does this error say")
+        XCTAssertEqual(ScreenVisionCommand.question(fromCommand: "Ask About This Region: what number is shown?"), "what number is shown?")
+        XCTAssertEqual(ScreenVisionCommand.question(fromCommand: "ask about this screen region why is the button red"), "why is the button red")
+    }
+
+    func testScreenVisionCommandBarePhrasesYieldEmptyQuestion() {
+        XCTAssertEqual(ScreenVisionCommand.question(fromCommand: "ask about this region"), "")
+        XCTAssertEqual(ScreenVisionCommand.question(fromCommand: "ask about this region."), "")
+        XCTAssertEqual(ScreenVisionCommand.question(fromCommand: "what does this region show"), "")
+    }
+
+    func testScreenVisionCommandIgnoresOtherCommands() {
+        XCTAssertNil(ScreenVisionCommand.question(fromCommand: "what is on my screen"))
+        XCTAssertNil(ScreenVisionCommand.question(fromCommand: "remember that my favorite color is blue"))
+        XCTAssertNil(ScreenVisionCommand.question(fromCommand: "humanize ask about this region"))
+    }
+
+    func testScreenVisionCommandDefaultQuestionIsSubstantial() {
+        XCTAssertFalse(ScreenVisionCommand.defaultQuestion.isEmpty)
+        XCTAssertTrue(ScreenVisionCommand.defaultQuestion.localizedCaseInsensitiveContains("region"))
+    }
+
     // MARK: - Ollama error mapping
 
     func testTextOnlyModelErrorMapsToHelpfulSetup() throws {

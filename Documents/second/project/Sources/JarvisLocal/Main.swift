@@ -2176,6 +2176,9 @@ final class AssistantStore: ObservableObject {
         if handleDictationCommand(text, lower: lower) {
             return
         }
+        if handleScreenVisionCommand(text) {
+            return
+        }
         #endif
 
         if let greeting = ConversationSupport.greetingResponse(for: text) {
@@ -3030,7 +3033,9 @@ final class AssistantStore: ObservableObject {
     /// local Ollama vision model about it. Read-only — Jarvis never clicks,
     /// types, or controls other apps here — and the image lives in memory for
     /// this session only; nothing is written to disk.
-    func askAboutScreenRegion() {
+    /// - Parameter prefilledQuestion: when set (voice/command route), the
+    ///   question dialog is skipped entirely so the flow is hands-free.
+    func askAboutScreenRegion(prefilledQuestion: String? = nil) {
         guard isSkillEnabled(.screen) else {
             addAssistant("Screen context is disabled. Enable it in Settings → Skills & integrations first.")
             return
@@ -3040,6 +3045,10 @@ final class AssistantStore: ObservableObject {
             return
         }
         guard !visionCaptureInProgress else { return }
+        if let question = prefilledQuestion, let refusal = SafetyGate.refusal(for: question) {
+            addAssistant(refusal)
+            return
+        }
         if !CGPreflightScreenCaptureAccess() {
             let alert = NSAlert()
             alert.messageText = "Screen Recording permission is required"
@@ -3076,7 +3085,13 @@ final class AssistantStore: ObservableObject {
             case .captureFailed(let reason):
                 addAssistant("I couldn’t capture that screen region. \(reason)")
             case .captured(let image):
-                switch promptForVisionQuestion() {
+                let prompt: VisionQuestionPrompt
+                if let prefilledQuestion {
+                    prompt = .ask(prefilledQuestion.isEmpty ? ScreenVisionCommand.defaultQuestion : SafetyGate.bounded(prefilledQuestion, limit: 1_200))
+                } else {
+                    prompt = promptForVisionQuestion()
+                }
+                switch prompt {
                 case .cancelled:
                     addAssistant("Cancelled. The captured region was discarded — it was never saved or sent anywhere.")
                 case .refused(let refusal):
@@ -3125,9 +3140,18 @@ final class AssistantStore: ObservableObject {
         let value = field.stringValue.trimmingCharacters(in: .whitespacesAndNewlines)
         if let refusal = SafetyGate.refusal(for: value) { return .refused(refusal) }
         if value.isEmpty {
-            return .ask("Describe what is shown in this selected region of my screen, including any visible text and anything notable about it.")
+            return .ask(ScreenVisionCommand.defaultQuestion)
         }
         return .ask(SafetyGate.bounded(value, limit: 1_200))
+    }
+
+    /// Spoken/typed command route ("ask about this region …"). Returns true
+    /// when the command was consumed. Voice transcripts reach this through
+    /// `handle`, so saying the phrase triggers region vision hands-free.
+    private func handleScreenVisionCommand(_ text: String) -> Bool {
+        guard let question = ScreenVisionCommand.question(fromCommand: text) else { return false }
+        askAboutScreenRegion(prefilledQuestion: question.isEmpty ? ScreenVisionCommand.defaultQuestion : question)
+        return true
     }
 #endif
 
