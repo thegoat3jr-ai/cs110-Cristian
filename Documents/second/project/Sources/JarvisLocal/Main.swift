@@ -83,18 +83,19 @@ struct JarvisLocalApp: App {
         .windowResizability(.contentSize)
 
         Window("Jarvis Mini Chat", id: "mini-chat") {
-            MenuBarView(compact: true)
+            MenuBarView(compact: true, notchStyle: false)
                 .environmentObject(assistant)
         }
-        .defaultSize(width: 320, height: 390)
+        .defaultSize(width: 340, height: 390)
 
         MenuBarExtra {
             MenuBarView()
                 .environmentObject(assistant)
         } label: {
-            Image(systemName: assistant.isTalking ? "waveform" : assistant.isThinking ? "bolt.horizontal.circle" : "bolt.circle.fill")
-                .symbolRenderingMode(.hierarchical)
-                .foregroundStyle(assistant.isTalking ? .blue : assistant.isThinking ? .orange : assistant.accentColor)
+            // Monochrome template glyph so it follows the menu bar's own tint.
+            Image(nsImage: JarvisGlyph.image(pointSize: 18))
+                .renderingMode(.template)
+                .foregroundStyle(assistant.isTalking ? Color.blue : assistant.isThinking ? Color.orange : Color.primary)
                 .help("Jarvis")
                 .accessibilityLabel("Jarvis")
         }

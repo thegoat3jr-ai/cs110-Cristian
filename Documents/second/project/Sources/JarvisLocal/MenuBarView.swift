@@ -5,9 +5,13 @@ import AppKit
 
 struct MenuBarView: View {
     let compact: Bool
+    /// When true the panel uses the top-centre notch chrome (menu-bar popover).
+    /// Secondary windows such as the mini chat keep the plain rounded surface.
+    let notchStyle: Bool
 
-    init(compact: Bool = false) {
+    init(compact: Bool = false, notchStyle: Bool = true) {
         self.compact = compact
+        self.notchStyle = notchStyle
     }
 
     @EnvironmentObject private var assistant: AssistantStore
@@ -18,6 +22,7 @@ struct MenuBarView: View {
     @State private var command = ""
     @State private var hoveredAction: String?
     @State private var feedback = ""
+    @State private var toast: JarvisToast?
     @State private var errorMessage: String?
     @State private var lastSubmittedCommand = ""
     @State private var responseText = ""
@@ -45,52 +50,43 @@ struct MenuBarView: View {
     ]
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 0) {
-            header
-            input
-            if !responseText.isEmpty {
-                responseView
+        Group {
+            if notchStyle {
+                NotchPanelSurface {
+                    panelContent
+                }
+                .background(NotchWindowConfigurator())
+            } else {
+                panelContent
+                    .background {
+                        ZStack {
+                            Rectangle().fill(.ultraThinMaterial)
+                            LinearGradient(
+                                colors: [assistant.accentColor.opacity(0.14), .clear, Color.blue.opacity(0.08)],
+                                startPoint: .topLeading,
+                                endPoint: .bottomTrailing
+                            )
+                            .blendMode(.screen)
+                        }
+                    }
+                    .overlay {
+                        RoundedRectangle(cornerRadius: 15, style: .continuous)
+                            .strokeBorder(Color.white.opacity(0.22), lineWidth: 1)
+                    }
+                    .clipShape(RoundedRectangle(cornerRadius: 15, style: .continuous))
+                    .shadow(color: .black.opacity(colorScheme == .dark ? 0.38 : 0.18), radius: 22, y: 10)
             }
-            if !feedback.isEmpty || errorMessage != nil {
-                feedbackArea
-            }
-            quickActionsView
-#if DMG_BUILD || SWIFT_PACKAGE
-            dictationQuickSection
-            clipboardHistorySection
-#endif
-            footer
         }
-        .padding(.horizontal, compact ? JarvisDesign.Spacing.md : JarvisDesign.Spacing.md)
-        .padding(.top, compact ? JarvisDesign.Spacing.sm : JarvisDesign.Spacing.md)
-        .padding(.bottom, compact ? JarvisDesign.Spacing.sm : JarvisDesign.Spacing.sm)
-        .frame(width: compact ? 320 : 400, alignment: .top)
+        .frame(width: compact ? 340 : 380, alignment: .top)
         .fixedSize(horizontal: false, vertical: true)
-        .background {
-            ZStack {
-                Color(nsColor: .windowBackgroundColor).opacity(0.20)
-                Rectangle().fill(.ultraThinMaterial)
-                LinearGradient(
-                    colors: [assistant.accentColor.opacity(0.14), .clear, Color.blue.opacity(0.08)],
-                    startPoint: .topLeading,
-                    endPoint: .bottomTrailing
-                )
-                .blendMode(.screen)
-                .allowsHitTesting(false)
-            }
-        }
-        .overlay {
-            ZStack {
-                RoundedRectangle(cornerRadius: 15, style: .continuous)
-                    .strokeBorder(Color.white.opacity(0.22), lineWidth: 1)
-                RoundedRectangle(cornerRadius: 15, style: .continuous)
-                    .strokeBorder(LinearGradient(colors: [.white.opacity(colorScheme == .dark ? 0.24 : 0.55), .clear], startPoint: .top, endPoint: .bottom), lineWidth: 1)
-                    .padding(1)
-            }
-        }
-        .clipShape(RoundedRectangle(cornerRadius: 15, style: .continuous))
-        .shadow(color: .black.opacity(colorScheme == .dark ? 0.38 : 0.18), radius: 22, y: 10)
+        .overlay(alignment: .bottom) { toastOverlay }
         .tint(assistant.accentColor)
+        .onChange(of: feedback) { value in
+            let text = value.trimmingCharacters(in: .whitespacesAndNewlines)
+            guard !text.isEmpty else { return }
+            feedback = ""
+            showToast(text)
+        }
         .onAppear {
             DispatchQueue.main.async {
                 commandIsFocused = true
@@ -172,56 +168,83 @@ struct MenuBarView: View {
 #endif
     }
 
+    private var panelContent: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            header
+            input
+            if !responseText.isEmpty {
+                responseView
+            }
+            errorArea
+            quickActionsView
+#if DMG_BUILD || SWIFT_PACKAGE
+            dictationQuickSection
+            clipboardHistorySection
+#endif
+            footer
+        }
+        .padding(.horizontal, compact ? JarvisDesign.Spacing.sm : JarvisDesign.Spacing.md)
+        .padding(.top, compact ? JarvisDesign.Spacing.xs : JarvisDesign.Spacing.sm)
+        .padding(.bottom, JarvisDesign.Spacing.xs)
+    }
+
+    @ViewBuilder
+    private var toastOverlay: some View {
+        if let toast {
+            JarvisToastPill(toast: toast)
+                .padding(.horizontal, JarvisDesign.Spacing.sm)
+                .padding(.bottom, JarvisDesign.Spacing.md)
+                .allowsHitTesting(false)
+                .transition(.move(edge: .bottom).combined(with: .opacity))
+        }
+    }
+
+    private func showToast(_ text: String, systemName: String = "checkmark.circle.fill", tint: Color = .green) {
+        withAnimation(reduceMotion ? nil : .spring(response: 0.30, dampingFraction: 0.82)) {
+            toast = JarvisToast(text: text, systemName: systemName, tint: tint)
+        }
+        let token = toast?.id
+        DispatchQueue.main.asyncAfter(deadline: .now() + 2.0) {
+            guard toast?.id == token else { return }
+            withAnimation(reduceMotion ? nil : .easeOut(duration: 0.22)) {
+                toast = nil
+            }
+        }
+    }
+
     private var header: some View {
-        HStack(spacing: 10) {
+        HStack(spacing: JarvisDesign.Spacing.xs) {
             Button {
                 openWindow(id: "main")
                 NSApp.activate(ignoringOtherApps: true)
                 feedback = "Command center opened"
             } label: {
-                ZStack {
-                    Circle()
-                        .fill((assistant.isTalking ? Color.blue : assistant.isThinking ? Color.orange : assistant.accentColor).opacity(hoveredHeaderIcon || headerIconIsFocused ? 0.30 : 0.18))
-                    Image(systemName: assistant.isTalking ? "waveform" : assistant.isThinking ? "bolt.horizontal.circle" : "bolt.circle.fill")
-                        .font(.system(size: 16, weight: .semibold))
-                        .foregroundStyle(assistant.isTalking ? .blue : assistant.isThinking ? .orange : assistant.accentColor)
-                }
-                .frame(width: 44, height: 44)
-                .background {
-                    Circle()
-                        .fill(RadialGradient(colors: [assistant.accentColor.opacity(0.42), assistant.accentColor.opacity(0.10), .clear], center: .center, startRadius: 2, endRadius: 32))
-                        .blur(radius: 5)
-                }
-                .shadow(color: assistant.accentColor.opacity(assistant.isThinking ? 0.42 : 0.20), radius: assistant.isThinking ? 12 : 7)
-                .scaleEffect(assistant.isThinking && !reduceMotion ? 1.06 : 1)
-                .overlay {
-                    Circle()
-                        .stroke(headerIconIsFocused ? assistant.accentColor : .clear, lineWidth: 2)
-                        .padding(-2)
-                }
+                JarvisRoundGlyph(
+                    size: 28,
+                    tint: assistant.isTalking ? .blue : assistant.isThinking ? .orange : assistant.accentColor,
+                    isActive: assistant.isThinking || assistant.isTalking,
+                    isFocused: headerIconIsFocused
+                )
             }
-            .buttonStyle(.plain)
+            .buttonStyle(JarvisPressStyle())
             .focused($headerIconIsFocused)
             .onHover { hoveredHeaderIcon = $0 }
             .help("Open Jarvis AI command center")
             .accessibilityLabel("Open Jarvis AI")
             .accessibilityHint("Opens the full Jarvis command center")
-            .animation(reduceMotion ? nil : .easeInOut(duration: 0.16), value: hoveredHeaderIcon || headerIconIsFocused)
-            .animation(reduceMotion ? nil : .easeInOut(duration: 0.45).repeatForever(autoreverses: true), value: assistant.isThinking)
-            VStack(alignment: .leading, spacing: 2) {
+            VStack(alignment: .leading, spacing: 1) {
                 Text("Jarvis Local")
-                    .font(.system(size: 15, weight: .bold, design: .rounded))
+                    .font(.system(size: 13, weight: .bold, design: .rounded))
                     .tracking(-0.2)
                 Text(statusText.uppercased())
-                    .font(.system(size: 10, weight: .semibold, design: .rounded))
-                    .tracking(0.9)
-                    .foregroundStyle(.secondary)
+                    .font(.system(size: 9, weight: .semibold, design: .rounded))
+                    .tracking(1.1)
                     .foregroundStyle(.secondary)
             }
-            Spacer()
+            Spacer(minLength: 0)
             Circle()
                 .fill(statusColor)
-                .frame(width: 8, height: 8)
+                .frame(width: 7, height: 7)
                 .overlay {
                     if (assistant.isThinking || assistant.isTalking) && !reduceMotion {
                         Circle()
@@ -233,7 +256,7 @@ struct MenuBarView: View {
                 .animation(reduceMotion ? nil : .easeInOut(duration: 0.9).repeatForever(autoreverses: true), value: assistant.isThinking || assistant.isTalking)
                 .accessibilityLabel(statusText)
         }
-        .padding(.bottom, JarvisDesign.Spacing.sm)
+        .padding(.bottom, JarvisDesign.Spacing.xs)
     }
 
     private var input: some View {
@@ -354,7 +377,7 @@ struct MenuBarView: View {
     }
 
     @ViewBuilder
-    private var feedbackArea: some View {
+    private var errorArea: some View {
         if let errorMessage {
             HStack(alignment: .top, spacing: 8) {
                 Image(systemName: "exclamationmark.triangle.fill")
@@ -368,14 +391,15 @@ struct MenuBarView: View {
                             .font(.caption)
                     }
                 }
-                Spacer()
+                Spacer(minLength: 0)
             }
-            .padding(.top, 8)
-        } else if !feedback.isEmpty {
-            Label(feedback, systemImage: "checkmark.circle.fill")
-                .font(.caption)
-                .foregroundStyle(.secondary)
-                .padding(.top, 9)
+            .padding(JarvisDesign.Spacing.sm)
+            .background(Color.orange.opacity(0.14), in: RoundedRectangle(cornerRadius: JarvisDesign.Radius.small, style: .continuous))
+            .overlay {
+                RoundedRectangle(cornerRadius: JarvisDesign.Radius.small, style: .continuous)
+                    .strokeBorder(Color.orange.opacity(0.32), lineWidth: 1)
+            }
+            .padding(.top, JarvisDesign.Spacing.xs)
         }
     }
 
@@ -586,20 +610,29 @@ struct MenuBarView: View {
                     .foregroundStyle(.secondary)
             }
             Spacer(minLength: 4)
-            Button { clipboardHistory.togglePin(entry) } label: {
+            Button {
+                clipboardHistory.togglePin(entry)
+                showToast(entry.pinned ? "Unpinned" : "Pinned to top", systemName: "pin.fill", tint: assistant.accentColor)
+            } label: {
                 Image(systemName: entry.pinned ? "pin.fill" : "pin")
             }
             .buttonStyle(.borderless)
             .foregroundStyle(entry.pinned ? assistant.accentColor : .secondary)
             .help(entry.pinned ? "Unpin entry" : "Pin entry to the top")
             .accessibilityLabel(entry.pinned ? "Unpin clipboard entry" : "Pin clipboard entry")
-            Button { clipboardHistory.copy(entry) } label: {
+            Button {
+                clipboardHistory.copy(entry)
+                showToast("Copied ✓")
+            } label: {
                 Image(systemName: "doc.on.doc")
             }
             .buttonStyle(.borderless)
             .help("Copy entry")
             .accessibilityLabel("Copy clipboard entry")
-            Button { clipboardHistory.delete(entry) } label: {
+            Button {
+                clipboardHistory.delete(entry)
+                showToast("Deleted", systemName: "trash.fill", tint: .red)
+            } label: {
                 Image(systemName: "trash")
             }
             .buttonStyle(.borderless)
