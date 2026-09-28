@@ -52,6 +52,18 @@ enum FeatureCatalog {
         #endif
     }
 
+    /// Screen region vision exists only in the DMG build; the App Store
+    /// catalog must not advertise a feature it cannot provide.
+    private static var screenVisionFeatures: [JarvisFeature] {
+        #if DMG_BUILD || SWIFT_PACKAGE
+        return [
+            JarvisFeature(title: "Screen region vision", detail: "Drag to select a screen region and ask about it. The image goes only to a local Ollama vision model (moondream by default, llava optional), stays in memory for the current session, and Jarvis remains read-only.", command: nil)
+        ]
+        #else
+        return []
+        #endif
+    }
+
     static let available: [JarvisFeatureCategory] = [
         JarvisFeatureCategory(title: "Conversation and AI", icon: "sparkles", features: [
             JarvisFeature(title: "Local chat", detail: "Ask questions and keep the current conversation locally.", command: nil),
@@ -89,7 +101,7 @@ enum FeatureCatalog {
             JarvisFeature(title: "App and website opening", detail: "Prepare an app launch or safe web URL action for approval.", command: "open Safari"),
             JarvisFeature(title: "Computer status", detail: "Show RAM, thermal pressure, battery estimate, Wi-Fi, Bluetooth, current user, and top resource processes.", command: "computer status"),
             JarvisFeature(title: "Ambient awareness", detail: "Refresh local screen context periodically without taking actions automatically.", command: "ambient awareness")
-        ]),
+            ] + screenVisionFeatures),
         JarvisFeatureCategory(title: "Files and editing", icon: "pencil.and.outline", features: [
             JarvisFeature(title: "Text and code editing", detail: "Prepare a rewrite or refactor, show a preview summary, create a backup, and wait for approval.", command: "improve this code"),
             JarvisFeature(title: "Video editing", detail: "Trim, join, resize, or extract audio from local videos and export a new copy.", command: "trim video 10 42"),

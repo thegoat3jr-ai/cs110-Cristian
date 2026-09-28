@@ -3018,6 +3018,119 @@ final class AssistantStore: ObservableObject {
         }
     }
 
+#if DMG_BUILD || SWIFT_PACKAGE
+    /// Result of asking which question to pair with a captured screen region.
+    private enum VisionQuestionPrompt {
+        case ask(String)
+        case cancelled
+        case refused(String)
+    }
+
+    /// Screen Aware (vision): capture a user-selected screen region and ask the
+    /// local Ollama vision model about it. Read-only — Jarvis never clicks,
+    /// types, or controls other apps here — and the image lives in memory for
+    /// this session only; nothing is written to disk.
+    func askAboutScreenRegion() {
+        guard isSkillEnabled(.screen) else {
+            addAssistant("Screen context is disabled. Enable it in Settings → Skills & integrations first.")
+            return
+        }
+        guard isSkillEnabled(.ollama) else {
+            addAssistant("The Local Ollama model skill is disabled. Enable it in Settings → Skills & integrations first.")
+            return
+        }
+        guard !visionCaptureInProgress else { return }
+        if !CGPreflightScreenCaptureAccess() {
+            let alert = NSAlert()
+            alert.messageText = "Screen Recording permission is required"
+            alert.informativeText = "Jarvis needs Screen Recording access so it can capture the screen region you select and show it to the local vision model (\(selectedVisionModel)) for this one question. The image is kept in memory for this session only, is never saved to disk, and is processed entirely on this Mac through Ollama — nothing is sent to the cloud. Jarvis stays read-only: it never clicks, types, or controls other apps."
+            alert.addButton(withTitle: "Continue")
+            alert.addButton(withTitle: "Open Screen Recording Settings")
+            alert.addButton(withTitle: "Cancel")
+            switch alert.runModal() {
+            case .alertFirstButtonReturn:
+                if !CGRequestScreenCaptureAccess() {
+                    addAssistant("Screen Recording permission was not granted. Enable JarvisLocal in System Settings → Privacy & Security → Screen & System Audio Recording, then quit and reopen Jarvis and try again.")
+                    return
+                }
+            case .alertSecondButtonReturn:
+                openScreenRecordingSettings()
+                return
+            default:
+                return
+            }
+            guard CGPreflightScreenCaptureAccess() else {
+                addAssistant("Screen Recording permission is still pending. Enable JarvisLocal in System Settings → Privacy & Security → Screen & System Audio Recording, then quit and reopen Jarvis and try again.")
+                return
+            }
+        }
+        visionCaptureInProgress = true
+        Task {
+            defer { visionCaptureInProgress = false }
+            let outcome = await ScreenRegionSelector.selectRegion()
+            switch outcome {
+            case .cancelled:
+                addAssistant("Screen selection cancelled. Nothing was saved or sent.")
+            case .permissionNeeded:
+                addAssistant("Screen Recording permission is required before I can capture a region. Enable JarvisLocal in System Settings → Privacy & Security → Screen & System Audio Recording, then quit and reopen Jarvis.")
+            case .captureFailed(let reason):
+                addAssistant("I couldn’t capture that screen region. \(reason)")
+            case .captured(let image):
+                switch promptForVisionQuestion() {
+                case .cancelled:
+                    addAssistant("Cancelled. The captured region was discarded — it was never saved or sent anywhere.")
+                case .refused(let refusal):
+                    addAssistant(refusal)
+                case .ask(let question):
+                    guard let imageBase64 = VisionImageEncoder.base64JPEG(from: image) else {
+                        addAssistant("I captured the region but couldn’t prepare the image for the local vision model. Try again.")
+                        return
+                    }
+                    refreshSystemHealth()
+                    guard systemHealth.canStartHeavyLocalModelWork else {
+                        addAssistant("I’m pausing heavy local-model work because the Mac reports \(systemHealth.thermalLabel.lowercased()) or low available RAM. Please let it cool down or close other apps, then try again.")
+                        return
+                    }
+                    isThinking = true
+                    defer { isThinking = false }
+                    let integrity = academicIntegrityMode ? "Academic-integrity mode is ON: tutor, outline, hints, practice, and feedback only; do not produce a student submission." : "Academic-integrity mode is OFF, but remain honest and do not impersonate or submit work."
+                    let memoryContext = [memory.summary, knowledge.summary, "Preferred response mode: \(responseMode)", integrity].joined(separator: "\n\n")
+                    let result = await model.answerWithImage(question: question, imageBase64: imageBase64, memory: memoryContext, activeApp: foregroundApp)
+                    switch result {
+                    case .reply(let text):
+                        addAssistant(text)
+                    case .needsSetup(let state):
+                        addAssistant(state.setupMessage(for: selectedVisionModel))
+                    case .failed(let reason):
+                        addAssistant("The local vision model couldn’t answer that: \(reason) You can try again, or check that Ollama is running and that `ollama pull \(selectedVisionModel)` has completed.")
+                    }
+                }
+            }
+        }
+    }
+
+    /// Asks which question to pair with the captured region. An empty input
+    /// gets a sensible describe-the-region default.
+    private func promptForVisionQuestion() -> VisionQuestionPrompt {
+        let alert = NSAlert()
+        alert.messageText = "Ask about the selected region"
+        alert.informativeText = "The region is in memory only and is never saved. Your question and the image go to the local vision model (\(selectedVisionModel)) on this Mac."
+        let field = NSTextField(frame: NSRect(x: 0, y: 0, width: 320, height: 24))
+        field.placeholderString = "What is shown in this selected area?"
+        alert.accessoryView = field
+        alert.addButton(withTitle: "Ask")
+        alert.addButton(withTitle: "Cancel")
+        alert.window.initialFirstResponder = field
+        guard alert.runModal() == .alertFirstButtonReturn else { return .cancelled }
+        let value = field.stringValue.trimmingCharacters(in: .whitespacesAndNewlines)
+        if let refusal = SafetyGate.refusal(for: value) { return .refused(refusal) }
+        if value.isEmpty {
+            return .ask("Describe what is shown in this selected region of my screen, including any visible text and anything notable about it.")
+        }
+        return .ask(SafetyGate.bounded(value, limit: 1_200))
+    }
+#endif
+
     func captureScreen(includeMessage: Bool = true) {
         guard isSkillEnabled(.screen) else {
             screenStatus = "Permission needed"

@@ -398,6 +398,13 @@ struct MenuBarView: View {
                 NSApp.activate(ignoringOtherApps: true)
                 feedback = "Command center opened"
             }
+#if DMG_BUILD || SWIFT_PACKAGE
+            actionRow(title: "Ask about a screen region", icon: "rectangle.dashed") {
+                feedback = ""
+                errorMessage = nil
+                assistant.askAboutScreenRegion()
+            }
+#endif
             Button("Privacy & Permissions", systemImage: "lock.shield") {
                 openPrivacySettings()
             }

@@ -1182,6 +1182,30 @@ struct ContentView: View {
                 }
                 .buttonStyle(JarvisSecondaryButtonStyle())
             }
+#if DMG_BUILD || SWIFT_PACKAGE
+            Button {
+                assistant.askAboutScreenRegion()
+            } label: {
+                Label("Ask about a screen region…", systemImage: "rectangle.dashed.badge.record")
+            }
+            .buttonStyle(JarvisSecondaryButtonStyle())
+            .disabled(assistant.visionCaptureInProgress)
+            HStack {
+                Picker("Vision model", selection: Binding(
+                    get: { assistant.selectedVisionModel },
+                    set: { assistant.selectVisionModel($0) }
+                )) {
+                    Text("moondream (light, default)").tag("moondream")
+                    Text("llava (higher quality)").tag("llava")
+                }
+                .pickerStyle(.menu)
+                .frame(maxWidth: 280)
+                Spacer()
+            }
+            Text("Run `ollama pull moondream` once in Terminal to enable this. For higher-quality answers on Macs with more RAM, run `ollama pull llava` and switch the vision model here. Everything runs on this Mac through Ollama.")
+                .font(.caption)
+                .foregroundStyle(.secondary)
+#endif
             if let image = assistant.screenImage,
                !assistant.screenText.localizedCaseInsensitiveContains("unavailable") {
                 Image(nsImage: image)
