@@ -1,0 +1,50 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Jarvis Local — Command Center</title>
+<style>
+:root{color-scheme:dark;--bg:#070a12;--panel:rgba(18,24,38,.84);--panel2:rgba(23,31,49,.72);--line:rgba(146,170,215,.16);--text:#edf3ff;--muted:#8997b3;--cyan:#61e6ff;--blue:#618dff;--green:#56e39b;--orange:#ffb454;--red:#ff6c80}
+*{box-sizing:border-box} body{margin:0;min-width:800px;min-height:100vh;background:radial-gradient(circle at 78% 10%,#162c50 0,transparent 34%),radial-gradient(circle at 10% 90%,#102b3b 0,transparent 35%),var(--bg);font:14px -apple-system,BlinkMacSystemFont,"SF Pro Display",sans-serif;color:var(--text)}
+.shell{display:grid;grid-template-columns:255px 1fr;min-height:100vh}.sidebar{padding:28px 20px;border-right:1px solid var(--line);background:rgba(8,12,22,.66);display:flex;flex-direction:column}.brand{display:flex;gap:10px;align-items:center;color:var(--cyan);font-weight:700;letter-spacing:.13em;font-size:13px}.brand-icon{width:30px;height:30px;border:1px solid #4bd9f4;border-radius:50%;display:grid;place-items:center;box-shadow:0 0 24px #2adbf044}.tagline{color:var(--muted);font-size:12px;margin:12px 0 30px;line-height:1.5}.divider{height:1px;background:var(--line);margin-bottom:22px}.status{margin-bottom:19px}.label{font-size:11px;color:var(--muted);margin-bottom:6px}.value{display:flex;align-items:center;gap:7px}.dot{width:7px;height:7px;border-radius:50%;background:var(--green);box-shadow:0 0 10px var(--green)}.side-bottom{margin-top:auto}.privacy{color:var(--muted);font-size:11px;line-height:1.45;margin-top:14px}.permission{width:100%;padding:10px 11px;border-radius:8px;border:1px solid var(--line);background:var(--panel2);color:var(--text);cursor:pointer}.permission:hover{border-color:var(--cyan);color:var(--cyan)}.main{display:flex;flex-direction:column;max-width:1000px;width:100%;margin:0 auto}.topbar{display:flex;align-items:center;padding:27px 34px 22px;border-bottom:1px solid var(--line)}h1{font-size:21px;margin:0 0 5px;letter-spacing:-.02em}.ready{font-size:12px;color:var(--green)}.spacer{flex:1}.voice{display:flex;align-items:center;gap:8px;padding:10px 15px;border:0;border-radius:9px;background:var(--blue);color:white;font-weight:600;cursor:pointer}.voice.listening{background:var(--red);box-shadow:0 0 22px #ff6c8055}.content{padding:28px 34px;display:flex;flex-direction:column;flex:1}.screen-card{display:none;margin-bottom:20px;padding:14px;border:1px solid #61e6ff55;border-radius:12px;background:linear-gradient(135deg,#12243c,#0c1323)}.screen-card.visible{display:block}.screen-head{display:flex;justify-content:space-between;color:var(--cyan);font-size:12px;font-weight:600;margin-bottom:10px}.screen-preview{height:105px;border-radius:8px;border:1px solid #ffffff1c;background:linear-gradient(130deg,#172239,#2a4463 48%,#101827);display:flex;align-items:center;justify-content:center;color:#a6bad9;font-size:12px}.screen-note{font-size:10px;color:var(--muted);margin-top:8px}.messages{display:flex;flex-direction:column;gap:17px;flex:1}.message{display:flex;align-items:flex-start;gap:10px;max-width:78%;line-height:1.55}.message.user{margin-left:auto;flex-direction:row-reverse}.avatar{width:25px;height:25px;border:1px solid var(--cyan);border-radius:50%;display:grid;place-items:center;color:var(--cyan);font-size:12px;flex:none}.bubble{padding:12px 14px;border-radius:12px;background:rgba(255,255,255,.07);white-space:pre-wrap}.user .bubble{background:#274171}.composer{display:flex;gap:10px;margin-top:30px}.composer input{flex:1;background:rgba(7,11,20,.75);border:1px solid var(--line);border-radius:9px;padding:13px 14px;color:var(--text);outline:none;font:inherit}.composer input:focus{border-color:var(--cyan);box-shadow:0 0 0 3px #61e6ff12}.send{border:0;border-radius:9px;padding:0 18px;background:var(--blue);color:#fff;font-weight:600;cursor:pointer}.send:hover,.voice:hover{filter:brightness(1.12)}.toast{position:fixed;left:50%;bottom:30px;transform:translate(-50%,20px);opacity:0;background:#18243a;border:1px solid var(--line);border-radius:9px;padding:12px 16px;transition:.2s;pointer-events:none}.toast.show{opacity:1;transform:translate(-50%,0)}
+@media(max-width:850px){.shell{grid-template-columns:210px 1fr}.content,.topbar{padding-left:22px;padding-right:22px}}
+</style>
+</head>
+<body>
+<div class="shell">
+  <aside class="sidebar">
+    <div class="brand"><span class="brand-icon">✦</span> JARVIS LOCAL</div>
+    <div class="tagline">Offline-first computer intelligence<br>for your Mac.</div>
+    <div class="divider"></div>
+    <div class="status"><div class="label">LOCAL MODEL</div><div class="value"><span class="dot"></span> Ollama / fallback</div></div>
+    <div class="status"><div class="label">SCREEN CONTEXT</div><div class="value" id="screenStatus">Not captured</div></div>
+    <div class="status"><div class="label">VOICE</div><div class="value" id="voiceStatus">Voice is off</div></div>
+    <div class="side-bottom">
+      <button class="permission" id="permission">♙ &nbsp; Enable macOS permissions</button>
+      <div class="privacy">Nothing is sent to the cloud.<br>Actions always ask first.</div>
+    </div>
+  </aside>
+  <main class="main">
+    <header class="topbar"><div><h1>Command center</h1><div class="ready" id="ready">● Ready</div></div><div class="spacer"></div><button class="voice" id="voice">◉ &nbsp; Voice</button></header>
+    <section class="content"><div class="screen-card" id="screenCard"><div class="screen-head"><span>◉ &nbsp; Local screen view</span><span>ON DEVICE</span></div><div class="screen-preview">Desktop capture preview</div><div class="screen-note">Captured on demand • processed on this Mac • Screen Recording permission required</div></div><div class="messages" id="messages"><div class="message"><div class="avatar">✦</div><div class="bubble">Online. I’m running locally on this Mac. Say “Jarvis” or type a command to begin.</div></div></div><form class="composer" id="composer"><input id="command" autocomplete="off" placeholder="Say or type a command…"><button class="send">Send&nbsp; ↑</button></form></section>
+  </main>
+</div>
+<div class="toast" id="toast"></div>
+<script>
+const messages=document.querySelector('#messages'), input=document.querySelector('#command'), toast=document.querySelector('#toast'); let listening=false;
+function add(text,role='assistant'){const row=document.createElement('div');row.className='message '+role;row.innerHTML=(role==='assistant'?'<div class="avatar">✦</div>':'')+'<div class="bubble"></div>';row.querySelector('.bubble').textContent=text;messages.appendChild(row);row.scrollIntoView({behavior:'smooth',block:'end'});}
+function notify(text){toast.textContent=text;toast.classList.add('show');setTimeout(()=>toast.classList.remove('show'),2400)}
+function respond(raw){const cmd=raw.trim();if(!cmd)return;add(cmd,'user');const lower=cmd.toLowerCase();document.querySelector('#ready').textContent='◌ Thinking locally…';
+setTimeout(()=>{if(lower.includes('what do you see')||lower.includes('read my screen')){document.querySelector('#screenStatus').textContent='Captured';document.querySelector('#screenCard').classList.add('visible');add('I can see your active desktop. Screen capture and OCR are local, and visible text is ready for the assistant.');}
+else if(lower.startsWith('open ')){const app=cmd.slice(5).trim();add('I can open '+app+', but I need your approval first.');notify('Approval required — native app will ask before acting');}
+else if(lower.startsWith('type ')||lower.startsWith('write ')){add('I can type that into the focused app, but I need your approval first.');notify('Approval required');}
+else if(lower.includes('move')||lower.includes('click')||lower.startsWith('press ')){add('That computer-control action is prepared. The native app will show an approval dialog before it runs.');notify('Approval required');}
+else if(lower.includes('hello')||lower.includes('hey'))add('Hello. Local systems are nominal. I’m ready when you are.');
+else add('I’m ready for local commands like “what do you see?”, “open Safari”, “type …”, “move the mouse”, or “press enter”.');document.querySelector('#ready').textContent='● Ready';},450)}
+document.querySelector('#composer').addEventListener('submit',e=>{e.preventDefault();respond(input.value);input.value=''});
+document.querySelector('#voice').addEventListener('click',()=>{listening=!listening;const b=document.querySelector('#voice');b.classList.toggle('listening',listening);b.innerHTML=listening?'◉ &nbsp; Listening':'◉ &nbsp; Voice';document.querySelector('#voiceStatus').textContent=listening?'Listening for “Jarvis”…':'Voice is off';notify(listening?'Voice mode enabled':'Voice mode disabled')});
+document.querySelector('#permission').addEventListener('click',()=>notify('In the native app, macOS permission settings will open here'));
+</script>
+</body>
+</html>

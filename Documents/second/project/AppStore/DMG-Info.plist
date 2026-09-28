@@ -1,0 +1,34 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+    <key>CFBundleDisplayName</key>
+    <string>Jarvis Local</string>
+    <key>CFBundleExecutable</key>
+    <string>$(EXECUTABLE_NAME)</string>
+    <key>CFBundleIconFile</key>
+    <string>JarvisLocal</string>
+    <key>CFBundleIdentifier</key>
+    <string>$(PRODUCT_BUNDLE_IDENTIFIER)</string>
+    <key>CFBundleName</key>
+    <string>Jarvis Local</string>
+    <key>CFBundlePackageType</key>
+    <string>APPL</string>
+    <key>CFBundleShortVersionString</key>
+    <string>0.6.0</string>
+    <key>CFBundleVersion</key>
+    <string>6</string>
+    <key>LSMultipleInstancesProhibited</key>
+    <true/>
+    <key>LSMinimumSystemVersion</key>
+    <string>13.0</string>
+    <key>NSMicrophoneUsageDescription</key>
+    <string>Jarvis listens only when you enable voice mode or hold your Dictation Mode hotkey. Dictation audio is transcribed on this Mac and never uploaded or stored.</string>
+    <key>NSSpeechRecognitionUsageDescription</key>
+    <string>Jarvis converts your voice commands and dictation to text using on-device speech recognition. Dictation audio never leaves this Mac.</string>
+    <key>NSRemindersUsageDescription</key>
+    <string>Jarvis creates and manages reminders only after you review and confirm each change.</string>
+    <key>NSAppleEventsUsageDescription</key>
+    <string>Jarvis uses approved accessibility actions to control apps on your Mac.</string>
+</dict>
+</plist>

@@ -1,0 +1,85 @@
+name: JarvisLocal
+options:
+  bundleIdPrefix: local.jarvis
+  deploymentTarget:
+    macOS: "13.0"
+  createIntermediateGroups: true
+  developmentLanguage: en
+settings:
+  base:
+    SWIFT_VERSION: 5.9
+    MACOSX_DEPLOYMENT_TARGET: 13.0
+configs:
+  Debug: debug
+  Release: release
+packages:
+  LaunchAtLogin:
+    url: https://github.com/sindresorhus/LaunchAtLogin-Modern
+    from: 1.1.0
+  KeyboardShortcuts:
+    url: https://github.com/sindresorhus/KeyboardShortcuts
+    from: 1.9.4
+  OnnxRuntime:
+    url: https://github.com/microsoft/onnxruntime-swift-package-manager
+    exactVersion: "1.20.0"
+  ZIPFoundation:
+    url: https://github.com/weichsel/ZIPFoundation
+    exactVersion: "0.9.19"
+targets:
+  JarvisLocal-DMG:
+    type: application
+    platform: macOS
+    sources:
+      - path: Sources/JarvisLocal
+    dependencies:
+      - package: LaunchAtLogin
+      - package: KeyboardShortcuts
+      - package: OnnxRuntime
+        product: onnxruntime
+      - package: ZIPFoundation
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: local.jarvis.assistant
+        PRODUCT_NAME: JarvisLocal
+        INFOPLIST_FILE: AppStore/DMG-Info.plist
+        CODE_SIGN_STYLE: Manual
+        CODE_SIGN_IDENTITY: Apple Development
+        DEVELOPMENT_TEAM: 9L2TNADSL4
+      configs:
+        Release:
+          SWIFT_ACTIVE_COMPILATION_CONDITIONS: "$(inherited) DMG_BUILD"
+  JarvisLocal-AppStore:
+    type: application
+    platform: macOS
+    sources:
+      - path: Sources/JarvisLocal
+    settings:
+      base:
+        CODE_SIGN_ENTITLEMENTS: AppStore/AppStoreSandbox.plist
+        ENABLE_APP_INTENTS_METADATA: NO
+        SWIFT_EMIT_CONST_VALUES: NO
+        OTHER_SWIFT_FLAGS: "$(inherited) -Xfrontend -disable-autolink-framework -Xfrontend AppIntents"
+        PRODUCT_BUNDLE_IDENTIFIER: local.jarvis.assistant.appstore
+        PRODUCT_NAME: JarvisLocal-AppStore
+        INFOPLIST_FILE: AppStore/AppStore-Info.plist
+        CODE_SIGN_STYLE: Automatic
+        DEVELOPMENT_TEAM: 9L2TNADSL4
+        CODE_SIGN_IDENTITY: Apple Development
+      configs:
+        Release:
+          SWIFT_ACTIVE_COMPILATION_CONDITIONS: "$(inherited) APP_STORE_BUILD"
+schemes:
+  JarvisLocal-AppStore:
+    build:
+      targets:
+        JarvisLocal-AppStore: all
+    run:
+      config: Debug
+    archive:
+      config: Release
+    profile:
+      config: Release
+    analyze:
+      config: Debug
+    test:
+      config: Debug
