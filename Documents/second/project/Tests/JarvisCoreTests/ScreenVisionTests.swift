@@ -94,6 +94,29 @@ final class ScreenVisionTests: XCTestCase {
         mock.selectVisionModel("not a valid name!!")
     }
 
+    // MARK: - Region crop geometry
+
+    func testPixelCropRectScalesPointsToPixels() {
+        let rect = ScreenRegionGeometry.pixelCropRect(for: CGRect(x: 100, y: 50, width: 200, height: 150), scale: 2, pixelWidth: 2000, pixelHeight: 1000)
+        XCTAssertEqual(rect, CGRect(x: 200, y: 100, width: 400, height: 300))
+    }
+
+    func testPixelCropRectClampsToImageBounds() {
+        let rect = ScreenRegionGeometry.pixelCropRect(for: CGRect(x: 900, y: 450, width: 300, height: 200), scale: 2, pixelWidth: 2000, pixelHeight: 1000)
+        XCTAssertEqual(rect, CGRect(x: 1800, y: 900, width: 200, height: 100))
+    }
+
+    func testPixelCropRectRejectsTinyOrDegenerateSelections() {
+        XCTAssertNil(ScreenRegionGeometry.pixelCropRect(for: CGRect(x: 10, y: 10, width: 0.5, height: 20), scale: 2, pixelWidth: 2000, pixelHeight: 1000))
+        XCTAssertNil(ScreenRegionGeometry.pixelCropRect(for: CGRect(x: 10, y: 10, width: 20, height: 20), scale: 0, pixelWidth: 2000, pixelHeight: 1000))
+        XCTAssertNil(ScreenRegionGeometry.pixelCropRect(for: CGRect(x: 10, y: 10, width: 20, height: 20), scale: 2, pixelWidth: 0, pixelHeight: 1000))
+    }
+
+    func testPixelCropRectAtOneToOneScale() {
+        let rect = ScreenRegionGeometry.pixelCropRect(for: CGRect(x: 0, y: 0, width: 640, height: 480), scale: 1, pixelWidth: 640, pixelHeight: 480)
+        XCTAssertEqual(rect, CGRect(x: 0, y: 0, width: 640, height: 480))
+    }
+
     // MARK: - Helpers
 
     private static func makeTestImage(width: Int, height: Int) throws -> CGImage {

@@ -80,4 +80,244 @@ enum VisionImageEncoder {
         return jpeg.base64EncodedString()
     }
 }
+
+// MARK: - Screen region capture (drag to select)
+
+/// Pure geometry for turning a selection in display points (top-left origin)
+/// into a pixel crop rectangle for a captured display image. Kept free of
+/// AppKit so it can be unit tested.
+enum ScreenRegionGeometry {
+    /// Returns the clamped pixel crop rect, or nil when the selection is too
+    /// small or the inputs are degenerate.
+    static func pixelCropRect(for selection: CGRect, scale: CGFloat, pixelWidth: Int, pixelHeight: Int) -> CGRect? {
+        guard scale > 0, pixelWidth > 0, pixelHeight > 0,
+              selection.width >= 1, selection.height >= 1 else { return nil }
+        let scaled = CGRect(
+            x: selection.minX * scale,
+            y: selection.minY * scale,
+            width: selection.width * scale,
+            height: selection.height * scale
+        )
+        let imageBounds = CGRect(x: 0, y: 0, width: pixelWidth, height: pixelHeight)
+        let clamped = scaled.intersection(imageBounds)
+        guard clamped.width >= 2, clamped.height >= 2 else { return nil }
+        return CGRect(
+            x: clamped.minX.rounded(.down),
+            y: clamped.minY.rounded(.down),
+            width: clamped.width.rounded(.down),
+            height: clamped.height.rounded(.down)
+        )
+    }
+}
+
+/// Result of a region selection session.
+enum ScreenRegionOutcome {
+    /// The cropped pixels of the region the user selected.
+    case captured(CGImage)
+    /// The user pressed Escape (or clicked away) without selecting.
+    case cancelled
+    /// Screen Recording permission is not granted.
+    case permissionNeeded
+    /// Capture failed for an unexpected reason.
+    case captureFailed(String)
+}
+
+/// Read-only, session-scoped region capture.
+///
+/// Presents a transparent overlay on every display showing a screenshot frozen
+/// before the overlay appeared; the user drags a rectangle and the selected
+/// pixels are returned cropped, in memory only. Nothing is written to disk,
+/// and no other app is clicked, typed into, or controlled in any way.
+@MainActor
+final class ScreenRegionSelector {
+    static func selectRegion() async -> ScreenRegionOutcome {
+        guard CGPreflightScreenCaptureAccess() else { return .permissionNeeded }
+        var displays: [(screen: NSScreen, image: CGImage)] = []
+        for screen in NSScreen.screens {
+            guard let number = screen.deviceDescription[NSDeviceDescriptionKey("NSScreenNumber")] as? CGDirectDisplayID,
+                  let image = CGDisplayCreateImage(number) else { continue }
+            displays.append((screen, image))
+        }
+        guard !displays.isEmpty else {
+            return .captureFailed("No display could be captured. Check that Screen Recording permission is enabled for JarvisLocal.")
+        }
+        return await withCheckedContinuation { continuation in
+            RegionSelectionCoordinator(displays: displays, continuation: continuation).start()
+        }
+    }
+}
+
+/// Drives one selection session across all displays and resolves the
+/// continuation exactly once.
+private final class RegionSelectionCoordinator {
+    private let displays: [(screen: NSScreen, image: CGImage)]
+    private let continuation: CheckedContinuation<ScreenRegionOutcome, Never>
+    private var windows: [NSWindow] = []
+    private var finished = false
+
+    init(displays: [(screen: NSScreen, image: CGImage)], continuation: CheckedContinuation<ScreenRegionOutcome, Never>) {
+        self.displays = displays
+        self.continuation = continuation
+    }
+
+    func start() {
+        NSApp.activate(ignoringOtherApps: true)
+        for (screen, image) in displays {
+            let view = RegionSelectionView(image: image, viewSize: screen.frame.size)
+            view.onCommit = { [self] rect in commit(selection: rect, from: view) }
+            view.onCancel = { [self] in finish(.cancelled) }
+            let window = NSWindow(contentRect: screen.frame, styleMask: .borderless, backing: .buffered, defer: false, screen: screen)
+            window.contentView = view
+            window.level = .screenSaver
+            window.isOpaque = false
+            window.backgroundColor = .clear
+            window.hasShadow = false
+            window.isReleasedWhenClosed = false
+            window.ignoresMouseEvents = false
+            window.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary]
+            windows.append(window)
+            window.makeKeyAndOrderFront(nil)
+            window.makeFirstResponder(view)
+        }
+    }
+
+    private func commit(selection: CGRect, from view: RegionSelectionView) {
+        guard let pixelRect = ScreenRegionGeometry.pixelCropRect(
+            for: selection,
+            scale: view.scale,
+            pixelWidth: view.image.width,
+            pixelHeight: view.image.height
+        ), let cropped = view.image.cropping(to: pixelRect) else {
+            finish(.captureFailed("The selected region could not be cropped. Try again."))
+            return
+        }
+        finish(.captured(cropped))
+    }
+
+    private func finish(_ outcome: ScreenRegionOutcome) {
+        guard !finished else { return }
+        finished = true
+        for window in windows {
+            if let view = window.contentView as? RegionSelectionView {
+                view.onCommit = nil
+                view.onCancel = nil
+            }
+            window.orderOut(nil)
+            window.close()
+        }
+        windows.removeAll()
+        continuation.resume(returning: outcome)
+    }
+}
+
+/// Full-screen overlay that draws the frozen display image, dims everything
+/// outside the selection, and resolves on drag or Escape.
+private final class RegionSelectionView: NSView {
+    let image: CGImage
+    let scale: CGFloat
+    var onCommit: ((CGRect) -> Void)?
+    var onCancel: (() -> Void)?
+
+    private var startPoint: CGPoint?
+    private var selectionRect: CGRect = .zero
+
+    init(image: CGImage, viewSize: CGSize) {
+        self.image = image
+        self.scale = CGFloat(image.width) / max(viewSize.width, 1)
+        super.init(frame: CGRect(origin: .zero, size: viewSize))
+    }
+
+    @available(*, unavailable)
+    required init?(coder: NSCoder) { fatalError("init(coder:) is not used") }
+
+    override var isFlipped: Bool { true }
+    override var acceptsFirstResponder: Bool { true }
+
+    override func draw(_ dirtyRect: NSRect) {
+        NSImage(cgImage: image, size: bounds.size).draw(in: bounds)
+
+        let dimPath = NSBezierPath(rect: bounds)
+        if selectionRect.width > 1, selectionRect.height > 1 {
+            dimPath.append(NSBezierPath(rect: selectionRect))
+        }
+        dimPath.windingRule = .evenOdd
+        NSColor.black.withAlphaComponent(0.45).setFill()
+        dimPath.fill()
+
+        if selectionRect.width > 1, selectionRect.height > 1 {
+            let border = NSBezierPath(rect: selectionRect)
+            border.lineWidth = 2
+            NSColor.controlAccentColor.setStroke()
+            border.stroke()
+        } else {
+            drawHint()
+        }
+    }
+
+    private func drawHint() {
+        let text = "Drag to select a screen region · Esc to cancel"
+        let attributes: [NSAttributedString.Key: Any] = [
+            .font: NSFont.systemFont(ofSize: 15, weight: .semibold),
+            .foregroundColor: NSColor.white
+        ]
+        let size = (text as NSString).size(withAttributes: attributes)
+        let point = NSPoint(x: bounds.midX - size.width / 2, y: bounds.midY - size.height / 2)
+        let background = NSBezierPath(
+            roundedRect: NSRect(x: point.x - 14, y: point.y - 8, width: size.width + 28, height: size.height + 16),
+            xRadius: 10,
+            yRadius: 10
+        )
+        NSColor.black.withAlphaComponent(0.65).setFill()
+        background.fill()
+        (text as NSString).draw(at: point, withAttributes: attributes)
+    }
+
+    override func mouseDown(with event: NSEvent) {
+        window?.makeFirstResponder(self)
+        let point = convert(event.locationInWindow, from: nil)
+        startPoint = point
+        selectionRect = .zero
+        needsDisplay = true
+    }
+
+    override func mouseDragged(with event: NSEvent) {
+        guard let startPoint else { return }
+        let point = convert(event.locationInWindow, from: nil)
+        selectionRect = CGRect(
+            x: min(startPoint.x, point.x),
+            y: min(startPoint.y, point.y),
+            width: abs(point.x - startPoint.x),
+            height: abs(point.y - startPoint.y)
+        )
+        needsDisplay = true
+    }
+
+    override func mouseUp(with event: NSEvent) {
+        guard let startPoint else { return }
+        self.startPoint = nil
+        let point = convert(event.locationInWindow, from: nil)
+        let rect = CGRect(
+            x: min(startPoint.x, point.x),
+            y: min(startPoint.y, point.y),
+            width: abs(point.x - startPoint.x),
+            height: abs(point.y - startPoint.y)
+        )
+        // A plain click is not a selection; keep the overlay up.
+        guard rect.width >= 8, rect.height >= 8 else {
+            selectionRect = .zero
+            needsDisplay = true
+            return
+        }
+        selectionRect = rect
+        onCommit?(rect)
+    }
+
+    override func keyDown(with event: NSEvent) {
+        if event.keyCode == 53 { // Escape
+            onCancel?()
+        } else {
+            super.keyDown(with: event)
+        }
+    }
+}
 #endif
